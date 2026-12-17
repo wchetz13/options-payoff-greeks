@@ -118,6 +118,39 @@ Regenerate the table and figure with `python -m src.strategy_plots`.
 
 ---
 
+## P&L Attribution
+
+`src/pnl_attribution.py` explains a strategy's change in value over a market move with a second-order Taylor expansion, and measures what the Greeks miss against a full Black–Scholes revaluation:
+
+$$
+\Delta V \approx \Delta\,\Delta S + \tfrac12\Gamma\,\Delta S^2 + \mathcal{V}\,\Delta\sigma + \text{vanna}\,\Delta S\,\Delta\sigma + \tfrac12\text{volga}\,\Delta\sigma^2 + \Theta\,\Delta t + \rho\,\Delta r
+$$
+
+`attribute(legs, S0, T, r, sigma, S1, sigma1, dt, r1)` returns each term, their sum (`explained`), the full-revaluation change (`actual`) and `unexplained`, the higher-order remainder. Tests check that the residual is third order (halving every shock cuts it by about 8x) and that a long straddle's theta bleed is beaten by gamma on a large move.
+
+Scenario: $S_0=100$, $T=0.5$, $r=4\%$, $\sigma=25\%$, ten trading days elapse, and volatility moves by $-0.8$ vol points per $+1\%$ spot move.
+
+| Strategy | Spot move | Actual | Explained | Unexplained |
+|---|---|---|---|---|
+| Long straddle (100) | -10% | +3.980 | +4.551 | -0.571 |
+| Long straddle (100) | -5% | +1.313 | +1.431 | -0.117 |
+| Long straddle (100) | +5% | -1.239 | -1.395 | +0.156 |
+| Long straddle (100) | +10% | -0.162 | -1.100 | +0.938 |
+| Long butterfly (90/100/110) | -5% | -0.264 | -0.279 | +0.015 |
+| Long butterfly (90/100/110) | +5% | +0.284 | +0.326 | -0.041 |
+| Long butterfly (90/100/110) | +10% | -0.007 | +0.445 | -0.452 |
+| Short iron condor (80/90/110/120) | -5% | -0.551 | -0.598 | +0.047 |
+| Short iron condor (80/90/110/120) | +5% | +0.483 | +0.567 | -0.084 |
+| Short iron condor (80/90/110/120) | +10% | -0.039 | +0.590 | -0.629 |
+
+Small moves are explained well; at $\pm10\%$ the quadratic expansion breaks down, which is why risk systems revalue fully for large scenarios. The straddle's -5% row decomposes as delta -0.799, gamma +0.553, vega +2.211, theta -0.552.
+
+![P&L attribution](./images/pnl_attribution.png)
+
+Regenerate with `python -m src.pnl_attribution_study`.
+
+---
+
 ## Tests
 
 ```bash
@@ -125,12 +158,13 @@ pip install -r requirements.txt pytest
 pytest -q
 ```
 
-149 tests cover:
+175 tests cover:
 
 - Reference prices from Hull and put–call parity.
 - Every Greek checked against a finite-difference estimate.
 - Implied volatility round trips across 120 combinations of strike, maturity and volatility, for calls and puts.
 - Error handling at the no-arbitrage bounds.
+- P&L attribution: terms sum to the explained P&L, third-order residual, theta/gamma trade-off, input validation.
 - Multi-leg strategies: payoffs, additivity of value, convergence to payoff at expiry, position Greeks vs finite differences, break-evens and max profit/loss.
 
 CI runs the suite on Python 3.11, 3.12 and 3.13.
