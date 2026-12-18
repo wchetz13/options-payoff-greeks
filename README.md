@@ -118,6 +118,33 @@ Regenerate the table and figure with `python -m src.strategy_plots`.
 
 ---
 
+## Dividend Yield and Higher-Order Greeks
+
+`src/bsm.py` generalises Black–Scholes to an underlying with a continuous dividend yield $q$ (Merton, 1973), which also covers FX (foreign rate) and commodity (convenience yield) options. With carry $b = r - q$:
+
+$$
+d_1 = \frac{\ln(S/K) + (b + \sigma^2/2)T}{\sigma\sqrt{T}}, \qquad
+C = S e^{-qT}N(d_1) - K e^{-rT}N(d_2)
+$$
+
+A yield-paying call is a no-yield call on the prepaid-forward spot $S e^{-qT}$, and Black (1976) options on forwards are the case $q = r$ (`black76_price`). Beyond the first-order Greeks (plus $\psi = \partial V/\partial q$) the module provides the third-order and time Greeks that drive hedging cost:
+
+| Greek | Definition | Meaning |
+|---|---|---|
+| Charm | $-\partial \Delta / \partial T$ | delta drift as time passes (weekend re-hedging) |
+| Speed | $\partial \Gamma / \partial S = -\frac{\Gamma}{S}\left(\frac{d_1}{\sigma\sqrt{T}} + 1\right)$ | how gamma changes with spot |
+| Color | $-\partial \Gamma / \partial T$ | gamma decay |
+| Zomma | $\partial \Gamma / \partial \sigma = \Gamma (d_1 d_2 - 1)/\sigma$ | gamma sensitivity to vol |
+| Vanna / Volga | $\partial^2 V / \partial S \partial \sigma$, $\partial^2 V / \partial \sigma^2$ | smile-related cross Greeks |
+
+3-month ATM call ($S = K = 100$, $r = 4\%$, $q = 3\%$, $\sigma = 25\%$): price 5.0650, delta 0.5289, gamma 0.0316, vega 19.73, charm −0.0492 per year, speed −0.00052, color 0.0645 per year, zomma −0.127. Raising $q$ from 0% to 3% to 6% lowers the call price from 5.4721 to 5.0650 to 4.6787 and its delta from 0.5567 to 0.5289 to 0.5014.
+
+![Higher-order Greeks](./images/higher_order_greeks.png)
+
+Every Greek is verified against central finite differences of the price (or of the lower-order Greek) for calls and puts. Regenerate the table and figure with `python -m src.bsm_study`.
+
+---
+
 ## Tests
 
 ```bash
@@ -125,12 +152,13 @@ pip install -r requirements.txt pytest
 pytest -q
 ```
 
-149 tests cover:
+Over 180 tests cover:
 
 - Reference prices from Hull and put–call parity.
 - Every Greek checked against a finite-difference estimate.
 - Implied volatility round trips across 120 combinations of strike, maturity and volatility, for calls and puts.
 - Error handling at the no-arbitrage bounds.
+- Dividend-yield BSM: reduction to the base module at $q=0$, parity with yield, Black-76 equivalence, and every first- and higher-order Greek against finite differences.
 - Multi-leg strategies: payoffs, additivity of value, convergence to payoff at expiry, position Greeks vs finite differences, break-evens and max profit/loss.
 
 CI runs the suite on Python 3.11, 3.12 and 3.13.
